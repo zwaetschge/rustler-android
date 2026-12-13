@@ -1,0 +1,5 @@
+# Bisect step: move 0017 (12.3% Forest CPU!) to -O2 (keep 0018..0022 at -O0)
+TheForest/recomp_funcs_0019
+TheForest/recomp_funcs_0020
+TheForest/recomp_funcs_0021
+TheForest/recomp_funcs_0022

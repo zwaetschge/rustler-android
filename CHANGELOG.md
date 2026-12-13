@@ -1,0 +1,10 @@
+# Changelog
+
+## v0.1.0-lazy — Initial Android Release (Clean-Room Lazy JIT + Self-Build AOT)
+- **Clean-Room Lazy JIT + Self-Build AOT**: Prebuilt 6.1 MB clean-room `arm64-v8a` APK (`0` lifted game symbols, `0` copyrighted game assets) powered by Cranelift x86-64 → ARM64 JIT (`rljit-v2` persistent ASLR-safe code cache + full MMX support for Unity's embedded VP8 video decoder), plus reproducible Docker Self-Build AOT (`./build.sh "/path/to/Rustler"`).
+- **Direct `UnityPlayer.dll!UnityMain` Boot**: Works out-of-the-box with both Steam and GOG PC copies of Rustler (Unity `2019.4.11f1`, MonoBleedingEdge) without modifying game binaries.
+- **Native ARM64 MonoBleedingEdge**: Cross-compiled `Unity-Technologies/mono` (`unity-2020.3-mbe`, Boehm GC) running all 115 C# assemblies natively with Boehm GC guest root scanning and Win32NT platform shim.
+- **Direct3D 11 → DXVK 1.9.2b → Vulkan**: Mobile-tuned DXVK (`d3d11.floatControls = False`, `DXVK_STATE_CACHE_PATH`), with **on-demand `Droid-Deck/Drivers` (`DD-Turnip-Emu` + `.sha256` verification)** 1-tap downloader/updater, `Auto | Turnip (DD-Turnip) | System | Custom (SAF .zip/.so)` selector, Adreno 6xx/7xx/8xx Auto-Turnip, Mali/Immortalis/Xclipse System default, `minApi` + 16-KiB ELF page-size pre-flight checks, and `.vk_boot_pending` boot crash guard.
+- **Audio & Controls**: FMOD Studio + WASAPI → SDL3/AAudio mixer; physical Xbox/PlayStation/handheld controllers (with phantom-gamepad filter) + pass-through on-screen `PadView`.
+- **Full EN + DE Launcher**: Official Plum Productions branding, SAF folder + ZIP/ZIP64 + SD-card (`getExternalFilesDirs`) import, Resolution (`Native | 900p | 720p | 540p`), Graphics Preset (`High | Medium | Low`), FPS Limit (`60 | 30`), Clear JIT Cache, Save Export/Import (ZIP via SAF), and 1-Tap Copy Log + Export Log for GitHub with 6-line diagnostic header.
+- **Packaging**: ARMv8.0-A (`-march=armv8-a -moutline-atomics`), 16-KiB ELF & APK alignment (`zipalign -P 16 4`), APK Signature Scheme v2+v3 (`--v4-signing-enabled false`).

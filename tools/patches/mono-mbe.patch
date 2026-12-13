@@ -1,0 +1,117 @@
+diff --git a/mono/metadata/icall.c b/mono/metadata/icall.c
+index ffec0503..dfd172ea 100644
+--- a/mono/metadata/icall.c
++++ b/mono/metadata/icall.c
+@@ -8387,12 +8387,13 @@ mono_lookup_internal_call_full (MonoMethod *method, mono_bool *uses_handles)
+ 	
+ 	mono_icall_lock ();
+ 
++	extern gpointer w64_mono_wrap_icall (MonoMethod *method, gpointer addr) __attribute__((weak));
+ 	res = g_hash_table_lookup (icall_hash, mname);
+ 	if (res) {
+ 		if (uses_handles)
+ 			*uses_handles = FALSE;
+-		mono_icall_unlock ();;
+-		return res;
++		mono_icall_unlock ();
++		return w64_mono_wrap_icall ? w64_mono_wrap_icall (method, res) : res;
+ 	}
+ 	/* try without signature */
+ 	*sigstart = 0;
+@@ -8401,7 +8402,7 @@ mono_lookup_internal_call_full (MonoMethod *method, mono_bool *uses_handles)
+ 		if (uses_handles)
+ 			*uses_handles = FALSE;
+ 		mono_icall_unlock ();
+-		return res;
++		return w64_mono_wrap_icall ? w64_mono_wrap_icall (method, res) : res;
+ 	}
+ 
+ #ifdef DISABLE_ICALL_TABLES
+diff --git a/mono/metadata/loader.c b/mono/metadata/loader.c
+index 3b4f31f6..ec621af3 100644
+--- a/mono/metadata/loader.c
++++ b/mono/metadata/loader.c
+@@ -1236,6 +1236,17 @@ mono_lookup_pinvoke_call (MonoMethod *method, const char **exc_class, const char
+ 
+ 	mono_dllmap_lookup (image, orig_scope, import, &new_scope, &import);
+ 
++	{
++		extern gpointer w64_mono_resolve_pinvoke (MonoMethod *method, const char *dll, const char *sym, guint32 piflags) __attribute__((weak));
++		if (w64_mono_resolve_pinvoke) {
++			gpointer w64_fn = w64_mono_resolve_pinvoke (method, orig_scope, import, piinfo->piflags);
++			if (w64_fn) {
++				piinfo->addr = w64_fn;
++				return piinfo->addr;
++			}
++		}
++	}
++
+ 	if (!module) {
+ 		mono_image_lock (image);
+ 		if (!image->pinvoke_scopes) {
+diff --git a/mono/mini/mini-runtime.c b/mono/mini/mini-runtime.c
+index ef152ef4..26ba5880 100644
+--- a/mono/mini/mini-runtime.c
++++ b/mono/mini/mini-runtime.c
+@@ -3998,6 +3998,10 @@ mini_init (const char *filename, const char *runtime_version)
+ 		mono_llvm_init ();
+ #endif
+ 
++#if defined(__ANDROID__)
++	/* Emit explicit null checks in ARM64 JIT instead of relying on SIGSEGV delivery through ART libsigchain. */
++	debug_options.explicit_null_checks = TRUE;
++#endif
+ 	mono_trampolines_init ();
+ 
+ 	if (default_opt & MONO_OPT_AOT)
+diff --git a/mono/utils/mono-io-portability.c b/mono/utils/mono-io-portability.c
+index d4763a56..7cae8dc2 100644
+--- a/mono/utils/mono-io-portability.c
++++ b/mono/utils/mono-io-portability.c
+@@ -19,6 +19,8 @@
+ 
+ int mono_io_portability_helpers = PORTABILITY_UNKNOWN;
+ 
++extern void w64_mono_translate_path (const char *in, char *out, size_t cap) __attribute__((weak));
++
+ static inline gchar *mono_portability_find_file_internal (GString **report, const gchar *pathname, gboolean last_exists);
+ 
+ void mono_portability_helpers_init (void)
+@@ -28,7 +30,7 @@ void mono_portability_helpers_init (void)
+ 	if (mono_io_portability_helpers != PORTABILITY_UNKNOWN)
+ 		return;
+ 	
+-        mono_io_portability_helpers = PORTABILITY_NONE;
++        mono_io_portability_helpers = w64_mono_translate_path ? (PORTABILITY_DRIVE | PORTABILITY_CASE) : PORTABILITY_NONE;
+ 	
+         env = g_getenv ("MONO_IOMAP");
+         if (env != NULL) {
+@@ -132,6 +134,28 @@ gchar *mono_portability_find_file (const gchar *pathname, gboolean last_exists)
+ 	
+ 	if (!pathname || !pathname [0])
+ 		return NULL;
++	if (w64_mono_translate_path) {
++		const char *win = NULL;
++		if ((g_ascii_isalpha ((guchar)pathname [0]) && pathname [1] == ':') || strchr (pathname, '\\') != NULL) {
++			win = pathname;
++		} else {
++			/* POSIX Path.GetFullPath("C:/...") prepends cwd -> "/.../C:/..." */
++			const char *p = pathname;
++			while ((p = strchr (p, ':')) != NULL) {
++				if (p >= pathname + 2 && p [-2] == '/' && g_ascii_isalpha ((guchar)p [-1]) && (p [1] == '/' || p [1] == '\\' || p [1] == '\0')) {
++					win = p - 1;
++					break;
++				}
++				p++;
++			}
++		}
++		if (win) {
++			char translated [1024];
++			w64_mono_translate_path (win, translated, sizeof (translated));
++			if (translated [0])
++				return g_strdup (translated);
++		}
++	}
+ 	ret = mono_portability_find_file_internal (&report, pathname, last_exists);
+ 
+ 	if (report)
